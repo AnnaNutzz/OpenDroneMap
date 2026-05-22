@@ -1,0 +1,205 @@
+# OpenDroneMap (ODM) — Research Report
+
+## What is ODM?
+
+**OpenDroneMap** is an open-source command-line toolkit for processing **aerial drone imagery** into:
+
+| Output | File Format | Viewer |
+|--------|------------|--------|
+| Georeferenced Orthophotos | `.tif` (GeoTIFF) | QGIS |
+| Digital Elevation Models (DEM/DSM/DTM) | `.tif` | QGIS |
+| Classified Point Clouds | `.laz` (Compressed LAS) | CloudCompare |
+| 3D Textured Models | `.obj`, `.ply` | MeshLab |
+
+- **GitHub**: https://github.com/OpenDroneMap/ODM
+- **Docs**: https://docs.opendronemap.org
+- **License**: AGPL-3.0
+
+---
+
+## How to Run ODM Using Python
+
+There are **3 approaches**, from easiest to most involved:
+
+---
+
+### Approach 1: PyODM — The Python SDK (✅ Recommended)
+
+**PyODM** is the official Python SDK that talks to a **NodeODM** processing server via REST API.
+
+#### Step 1: Start NodeODM (one-time, via Docker)
+```bash
+docker run -ti -p 3000:3000 opendronemap/nodeodm
+```
+
+#### Step 2: Install PyODM
+```bash
+pip install -U pyodm
+```
+
+#### Step 3: Python Script
+```python
+import os
+from pyodm import Node, exceptions
+
+# Connect to the NodeODM server
+node = Node("localhost", 3000)
+
+try:
+    # Upload images and start processing
+    print("Uploading images...")
+    task = node.create_task(
+        ['images/image_1.jpg', 'images/image_2.jpg'],  # list of image paths
+        {
+            'dsm': True,                    # Generate Digital Surface Model
+            'orthophoto-resolution': 4,     # Resolution in cm/pixel
+        }
+    )
+    print(task.info())
+
+    # Block until processing is done
+    task.wait_for_completion()
+    print("Task completed, downloading results...")
+
+    # Download all results to a folder
+    task.download_assets("./results")
+    print("Assets saved in ./results:", os.listdir("./results"))
+
+except exceptions.NodeConnectionError as e:
+    print(f"Cannot connect to NodeODM: {e}")
+except exceptions.TaskFailedError as e:
+    print(f"Task failed: {e}")
+except exceptions.NodeResponseError as e:
+    print(f"Error: {e}")
+```
+
+#### Key PyODM API Methods:
+| Method | Purpose |
+|--------|---------|
+| `Node(host, port)` | Connect to NodeODM |
+| `node.create_task(files, options)` | Start processing images |
+| `task.wait_for_completion()` | Block until done |
+| `task.download_assets(path)` | Download results |
+| `task.info()` | Get task status/metadata |
+| `task.output()` | Get processing log |
+| `task.cancel()` | Cancel a running task |
+| `task.restart(options)` | Re-run with different options |
+| `node.info()` | Get node version/engine info |
+| `node.options()` | List all available processing options |
+
+#### Common Processing Options:
+| Option | Description |
+|--------|-------------|
+| `dsm: True` | Generate Digital Surface Model |
+| `dtm: True` | Generate Digital Terrain Model |
+| `orthophoto-resolution: N` | Orthophoto resolution (cm/px) |
+| `pc-classify: True` | Classify point cloud |
+| `feature-type: 'sift'` | Feature extraction algorithm |
+| `skip-3dmodel: True` | Skip 3D model generation |
+
+---
+
+### Approach 2: Docker via Python `subprocess`
+
+If you don't need the SDK and just want to run ODM directly:
+
+```python
+import subprocess
+import os
+
+# Path to your dataset (must contain an 'images/' subfolder with JPEGs)
+dataset_path = r"C:\Users\youruser\datasets\project"
+
+# Run ODM via Docker
+cmd = [
+    "docker", "run", "-ti", "--rm",
+    "-v", f"{dataset_path}:/datasets/project",
+    "opendronemap/odm",
+    "--project-path", "/datasets",
+    "project",
+    "--dsm",
+    "--orthophoto-resolution", "2"
+]
+
+result = subprocess.run(cmd, capture_output=True, text=True)
+print(result.stdout)
+
+if result.returncode != 0:
+    print("Error:", result.stderr)
+```
+
+---
+
+### Approach 3: Windows Native Install via Python
+
+If you've installed ODM natively on Windows from the [releases page](https://github.com/OpenDroneMap/ODM/releases):
+
+```python
+import subprocess
+
+dataset_path = r"C:\Users\youruser\datasets\project"
+odm_console = r"C:\ODM\run.bat"  # Adjust to actual install path
+
+cmd = [odm_console, dataset_path, "--dsm", "--orthophoto-resolution", "2"]
+result = subprocess.run(cmd, capture_output=True, text=True)
+print(result.stdout)
+```
+
+---
+
+## Output Folder Structure
+
+After processing, results are organized as:
+```
+project/
+├── images/
+│   ├── img-1234.jpg
+│   └── ...
+├── opensfm/                          # SfM reconstruction data
+├── odm_meshing/
+│   └── odm_mesh.ply                  # 3D mesh
+├── odm_texturing/
+│   ├── odm_textured_model.obj        # Textured mesh
+│   └── odm_textured_model_geo.obj    # Georeferenced textured mesh
+├── odm_georeferencing/
+│   └── odm_georeferenced_model.laz   # Point cloud (LAZ)
+└── odm_orthophoto/
+    └── odm_orthophoto.tif            # Orthophoto (GeoTIFF)
+```
+
+---
+
+## Prerequisites Summary
+
+| Approach | Requirements |
+|----------|-------------|
+| **PyODM (Recommended)** | Docker + `pip install pyodm` |
+| **Docker subprocess** | Docker installed and running |
+| **Windows native** | ODM Windows installer from GitHub releases |
+
+> [!IMPORTANT]
+> All approaches need **Docker** (except the Windows native install). Install Docker from https://docs.docker.com
+
+---
+
+## The OpenDroneMap Ecosystem
+
+| Tool | Purpose |
+|------|---------|
+| **ODM** | Core command-line processing engine |
+| **WebODM** | Web UI for ODM (user-friendly) |
+| **NodeODM** | REST API wrapper around ODM |
+| **PyODM** | Python SDK (talks to NodeODM) |
+| **CloudODM** | CLI for cloud processing |
+| **ClusterODM** | Load balancer for horizontal scaling |
+
+---
+
+## Quick Start Checklist
+
+1. [ ] Install Docker Desktop
+2. [ ] Pull NodeODM: `docker run -ti -p 3000:3000 opendronemap/nodeodm`
+3. [ ] Install PyODM: `pip install -U pyodm`
+4. [ ] Place drone images in a folder
+5. [ ] Run the Python script above
+6. [ ] View results in QGIS / CloudCompare / MeshLab
